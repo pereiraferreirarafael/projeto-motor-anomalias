@@ -106,3 +106,43 @@ def save_pipeline(pipeline: Pipeline, path: str = MODEL_PATH) -> None:
 
 def load_pipeline(path: str = MODEL_PATH) -> Pipeline:
     return joblib.load(path)
+
+def predict(vars: dict[str, float]) -> dict[str, object]:
+    rotacao = vars["rotacao_rpm"]
+    vibracao = vars["vibracao_mm_s"]
+    temperatura = vars["temperatura_c"]
+    corrente = vars["corrente_a"]
+
+    if rotacao <= 0:
+        raise ValueError("rotacao_rpm must be greater than zero")
+
+    features = {
+        "rotacao_rpm": rotacao,
+        "vibracao_mm_s": vibracao,
+        "temperatura_c": temperatura,
+        "corrente_a": corrente,
+        "rotacao_mean": rotacao,
+        "vibracao_rm_s": abs(vibracao),
+        "vibracao_std": 0.0,
+        "corrente_mean": corrente,
+        "temperatura_mean": temperatura,
+        "temperatura_max": temperatura,
+        "vibracao_por_rotacao": vibracao / rotacao,
+    }
+
+    model = load_pipeline()
+    model_features = model.feature_names_in_
+    input_data = pd.DataFrame(
+        [{feature: features[feature] for feature in model_features}],
+        columns=model_features,
+    )
+    predicted_class = int(model.predict(input_data)[0])
+    probabilities = model.predict_proba(input_data)[0]
+
+    return {
+        "falha": CLASS_NAMES[predicted_class],
+        "probabilidades": {
+            CLASS_NAMES[int(class_id)]: float(probability)
+            for class_id, probability in zip(model.classes_, probabilities)
+        },
+    }
